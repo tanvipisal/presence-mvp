@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Presence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.js" crossorigin="anonymous"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #080808;
+    --surface: #111111;
+    --surface2: #181818;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #f0ede8;
+    --text-muted: rgba(240,237,232,0.45);
+    --text-dim: rgba(240,237,232,0.25);
+    --accent: #c9b99a;
+    --accent-dim: rgba(201,185,154,0.15);
+    --green: #4ade80;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --radius: 12px;
+    --radius-sm: 7px;
+    --sidebar: 280px;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+    --font-sans: 'Geist', system-ui, sans-serif;
+    --transition: 0.22s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  html, body {
+    height: 100%; width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* ── SCREENS ─────────────────────────────────────────── */
+  .screen { display: none; width: 100%; height: 100%; }
+  .screen.active { display: flex; }
+
+  /* ── LOBBY ───────────────────────────────────────────── */
+  #lobby {
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 0;
+    background: radial-gradient(ellipse 80% 60% at 50% 40%, #1a1510 0%, var(--bg) 70%);
+  }
+
+  .lobby-card {
+    width: 420px;
+    max-width: calc(100vw - 32px);
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    padding: 48px 40px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 40px 80px rgba(0,0,0,0.6);
+  }
+
+  .wordmark {
+    font-family: var(--font-serif);
+    font-size: 36px;
+    font-weight: 300;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    text-align: center;
+  }
+  .wordmark em {
+    font-style: italic;
+    color: var(--accent);
+  }
+  .tagline {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    margin-top: -24px;
+  }
+
+  .lobby-actions { display: flex; flex-direction: column; gap: 12px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: all var(--transition);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #1a1510;
+    border-color: var(--accent);
+  }
+  .btn-primary:hover { background: #d4c6aa; border-color: #d4c6aa; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+    border-color: var(--border2);
+  }
+  .btn-ghost:hover { background: var(--surface2); border-color: rgba(255,255,255,0.2); }
+  .btn-danger {
+    background: rgba(248,113,113,0.12);
+    color: var(--red);
+    border-color: rgba(248,113,113,0.25);
+  }
+  .btn-danger:hover { background: rgba(248,113,113,0.2); }
+  .btn-sm { height: 34px; padding: 0 14px; font-size: 12.5px; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .divider {
+    display: flex; align-items: center; gap: 12px;
+    color: var(--text-dim); font-size: 12px; letter-spacing: 0.08em;
+  }
+  .divider::before, .divider::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  .join-form { display: flex; gap: 8px; }
+  .input {
+    flex: 1;
+    height: 44px;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-sm);
+    padding: 0 14px;
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    outline: none;
+    transition: border-color var(--transition);
+  }
+  .input::placeholder { text-transform: none; letter-spacing: 0; color: var(--text-dim); }
+  .input:focus { border-color: var(--accent); }
+
+  #lobby-error {
+    background: rgba(248,113,113,0.08);
+    border: 1px solid rgba(248,113,113,0.2);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    color: var(--red);
+    font-size: 12.5px;
+    display: none;
+  }
+
+  /* ── WAITING ROOM ────────────────────────────────────── */
+  #waiting {
+    align-items: center; justify-content: center; flex-direction: column;
+    gap: 32px;
+    background: radial-gradient(ellipse 80% 60% at 50% 40%, #1a1510 0%, var(--bg) 70%);
+  }
+  .waiting-card {
+    width: 420px;
+    max-width: calc(100vw - 32px);
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    padding: 40px;
+    display: flex; flex-direction: column; gap: 24px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 40px 80px rgba(0,0,0,0.6);
+  }
+  .waiting-title {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+  .room-code-display {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-sm);
+    padding: 16px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .room-code-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+  .room-code-value { font-size: 26px; letter-spacing: 0.25em; font-weight: 500; color: var(--accent); font-family: var(--font-sans); }
+
+  .share-link-row { display: flex; gap: 8px; align-items: stretch; }
+  .share-link-input {
+    flex: 1; height: 36px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 0 12px; color: var(--text-muted); font-size: 12px; outline: none;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+
+  .pulse-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--amber);
+    animation: pulse 1.6s ease-in-out infinite;
+    display: inline-block; flex-shrink: 0;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+  .waiting-status { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; }
+
+  /* ── CALL SCREEN ─────────────────────────────────────── */
+  #call {
+    position: relative;
+    flex-direction: row;
+    background: #000;
+  }
+
+  /* Main video area */
+  .call-main {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: #000;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  #remote-video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Presence canvas (full screen, shown in presence mode) */
+  #presence-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: none;
+    z-index: 2;
+  }
+
+  /* PiP self view */
+  .pip-self {
+    position: absolute;
+    bottom: 100px;
+    right: 20px;
+    width: 160px;
+    height: 110px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid rgba(255,255,255,0.15);
+    background: #111;
+    z-index: 10;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    transition: all var(--transition);
+  }
+  #local-video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: block;
+  }
+  /* In presence mode, hide PiP */
+  .presence-active .pip-self { display: none; }
+
+  /* No remote placeholder */
+  .remote-placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; z-index: 1;
+    color: var(--text-muted);
+  }
+  .remote-placeholder .avatar-ring {
+    width: 72px; height: 72px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+  }
+  .remote-placeholder p { font-size: 13px; letter-spacing: 0.04em; }
+
+  /* Sidebar (caller only) */
+  #sidebar {
+    width: var(--sidebar);
+    flex-shrink: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    z-index: 20;
+    transition: width var(--transition);
+  }
+  .sidebar-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-wordmark {
+    font-family: var(--font-serif);
+    font-size: 22px; font-weight: 300; letter-spacing: 0.06em;
+    color: var(--text);
+  }
+  .sidebar-wordmark em { font-style: italic; color: var(--accent); }
+
+  .sidebar-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .sidebar-body::-webkit-scrollbar { width: 4px; }
+  .sidebar-body::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+  .sidebar-section { display: flex; flex-direction: column; gap: 8px; }
+  .sidebar-section-title {
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 500; padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .status-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .status-dot.green { background: var(--green); box-shadow: 0 0 6px rgba(74,222,128,0.5); }
+  .status-dot.amber { background: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
+  .status-dot.red { background: var(--red); }
+  .status-dot.gray { background: #444; }
+  .status-label { font-size: 13px; color: var(--text); flex: 1; }
+  .status-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+  .badge {
+    display: inline-flex; align-items: center;
+    padding: 3px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.04em;
+  }
+  .badge-caller { background: rgba(201,185,154,0.15); color: var(--accent); border: 1px solid rgba(201,185,154,0.25); }
+  .badge-receiver { background: rgba(147,197,253,0.12); color: #93c5fd; border: 1px solid rgba(147,197,253,0.2); }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: var(--radius-sm);
+    font-size: 12px; font-weight: 500;
+    background: var(--surface2); border: 1px solid var(--border2);
+    color: var(--text);
+  }
+
+  .activity-log {
+    display: flex; flex-direction: column; gap: 4px;
+    max-height: 200px; overflow-y: auto;
+  }
+  .activity-log::-webkit-scrollbar { width: 3px; }
+  .activity-log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .log-entry {
+    display: flex; gap: 8px; align-items: flex-start;
+    padding: 4px 0;
+  }
+  .log-time { font-size: 10px; color: var(--text-dim); flex-shrink: 0; padding-top: 2px; font-variant-numeric: tabular-nums; }
+  .log-msg { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+
+  /* Timer */
+  .call-timer {
+    position: absolute; top: 16px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border2);
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 14px; font-variant-numeric: tabular-nums;
+    color: var(--text); z-index: 15;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .live-pill {
+    background: var(--red); color: #fff;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+    padding: 2px 7px; border-radius: 999px;
+    animation: livepulse 2s ease-in-out infinite;
+  }
+  @keyframes livepulse { 0%,100% { opacity:1 } 50% { opacity:0.6 } }
+
+  /* Controls bar */
+  .controls-bar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 20px 24px;
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px;
+    background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 100%);
+    z-index: 15;
+    transition: opacity 0.4s ease;
+  }
+  .ctrl-btn {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 1px solid var(--border2);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all var(--transition);
+    flex-shrink: 0;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.25); }
+  .ctrl-btn.active { background: rgba(248,113,113,0.2); border-color: rgba(248,113,113,0.4); color: var(--red); }
+  .ctrl-btn.end { background: var(--red); border-color: var(--red); color: #fff; }
+  .ctrl-btn.end:hover { background: #ef4444; }
+
+  .presence-btn {
+    height: 44px; padding: 0 20px; border-radius: 999px;
+    background: rgba(201,185,154,0.1);
+    border: 1px solid rgba(201,185,154,0.3);
+    color: var(--accent);
+    font-family: var(--font-serif);
+    font-size: 16px; font-weight: 400; letter-spacing: 0.04em;
+    cursor: pointer; transition: all var(--transition);
+    display: flex; align-items: center; gap: 8px;
+    white-space: nowrap;
+  }
+  .presence-btn:hover { background: rgba(201,185,154,0.18); border-color: rgba(201,185,154,0.5); }
+  .presence-btn svg { width: 16px; height: 16px; }
+
+  /* Presence mode */
+  .presence-active .controls-bar { opacity: 0; pointer-events: none; }
+  .call-main:hover .controls-bar { opacity: 1 !important; pointer-events: auto !important; }
+  .presence-active #remote-video { display: none; }
+  .presence-active #presence-canvas { display: block; }
+
+  /* Exit presence pill */
+  #exit-presence {
+    position: absolute;
+    bottom: 28px; left: 50%; transform: translateX(-50%);
+    z-index: 30;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border2);
+    border-radius: 999px;
+    padding: 10px 22px;
+    color: var(--text); font-size: 13px;
+    cursor: pointer; display: none;
+    align-items: center; gap: 8px;
+    transition: all var(--transition);
+    font-family: var(--font-sans);
+  }
+  #exit-presence:hover { background: rgba(255,255,255,0.1); }
+  .presence-active #exit-presence { display: flex; }
+
+  /* Receiver: no sidebar */
+  .receiver-layout #sidebar { display: none; }
+  .receiver-layout .pip-self { right: 20px; bottom: 90px; }
+
+  /* Connecting overlay */
+  #connecting-overlay {
+    position: absolute; inset: 0; z-index: 50;
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px;
+  }
+  #connecting-overlay .conn-word {
+    font-family: var(--font-serif); font-size: 32px; font-weight: 300;
+    letter-spacing: 0.08em; color: var(--text);
+  }
+  #connecting-overlay .conn-word em { font-style: italic; color: var(--accent); }
+  #connecting-overlay .conn-msg { font-size: 13px; color: var(--text-muted); letter-spacing: 0.04em; }
+  .spinner {
+    width: 28px; height: 28px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ── LOBBY ─────────────────────────────────────────────── -->
+<div id="lobby" class="screen active">
+  <div class="lobby-card">
+    <div>
+      <div class="wordmark">Pres<em>ence</em></div>
+      <div class="tagline">intimate video calling</div>
+    </div>
+    <div class="lobby-actions">
+      <button class="btn btn-primary" id="create-btn">Create a room</button>
+      <div class="divider">or join</div>
+      <div class="join-form">
+        <input class="input" id="room-code-input" placeholder="Enter room code" maxlength="6" />
+        <button class="btn btn-ghost" id="join-btn">Join</button>
+      </div>
+      <div id="lobby-error"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── WAITING ────────────────────────────────────────────── -->
+<div id="waiting" class="screen">
+  <div class="waiting-card">
+    <div class="waiting-title">Your room is ready</div>
+    <div class="room-code-display">
+      <div>
+        <div class="room-code-label">Room code</div>
+        <div class="room-code-value" id="display-room-code">——</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="copy-code-btn">Copy</button>
+    </div>
+    <div>
+      <div class="room-code-label" style="margin-bottom:8px;">Share link</div>
+      <div class="share-link-row">
+        <input class="share-link-input" id="share-link-input" readonly />
+        <button class="btn btn-ghost btn-sm" id="copy-link-btn">Copy link</button>
+      </div>
+    </div>
+    <div class="waiting-status">
+      <div class="pulse-dot"></div>
+      <span>Waiting for someone to join…</span>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="cancel-wait-btn" style="align-self:flex-start">Cancel</button>
+  </div>
+</div>
+
+<!-- ── CALL ───────────────────────────────────────────────── -->
+<div id="call" class="screen">
+  <div class="call-main" id="call-main">
+    <!-- Connecting overlay -->
+    <div id="connecting-overlay">
+      <div class="conn-word">Pres<em>ence</em></div>
+      <div class="spinner"></div>
+      <div class="conn-msg" id="conn-msg-text">Establishing connection…</div>
+    </div>
+
+    <!-- Remote video -->
+    <video id="remote-video" autoplay playsinline></video>
+
+    <!-- Presence canvas -->
+    <canvas id="presence-canvas"></canvas>
+
+    <!-- No-remote placeholder -->
+    <div class="remote-placeholder" id="remote-placeholder" style="display:none;">
+      <div class="avatar-ring">👤</div>
+      <p>Waiting for video…</p>
+    </div>
+
+    <!-- Timer -->
+    <div class="call-timer" id="call-timer" style="display:none;">
+      <span class="live-pill">LIVE</span>
+      <span id="timer-display">0:00</span>
+    </div>
+
+    <!-- PiP self -->
+    <div class="pip-self">
+      <video id="local-video" autoplay muted playsinline></video>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-bar" id="controls-bar">
+      <button class="ctrl-btn" id="mute-btn" title="Mute">🎤</button>
+      <button class="ctrl-btn" id="cam-btn" title="Camera">📷</button>
+      <button class="ctrl-btn" id="flip-btn" title="Flip camera">🔄</button>
+      <button class="ctrl-btn end" id="end-btn" title="End call">✕</button>
+      <!-- Caller only -->
+      <button class="presence-btn hidden" id="presence-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3C8.686 3 6 5.686 6 9c0 3.313 2.686 6 6 6s6-2.687 6-6c0-3.314-2.686-6-6-6z"/><path d="M3 21c0-4.418 4.03-8 9-8s9 3.582 9 8"/></svg>
+        Enter presence mode
+      </button>
+    </div>
+
+    <!-- Exit presence pill -->
+    <button id="exit-presence">✦ Exit presence mode</button>
+  </div>
+
+  <!-- Sidebar (caller only) -->
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-wordmark">Pres<em>ence</em></div>
+    </div>
+    <div class="sidebar-body">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Connection</div>
+        <div class="status-row">
+          <div class="status-dot" id="net-dot" style="background:#444"></div>
+          <div>
+            <div class="status-label" id="net-label">Connecting…</div>
+            <div class="status-sub" id="net-sub">Establishing peer connection</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Session</div>
+        <div class="status-row">
+          <div style="flex:1">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span class="badge badge-caller" id="role-badge">Caller</span>
+              <span class="chip" id="state-chip">⏳ Waiting</span>
+            </div>
+            <div class="status-sub" style="margin-top:6px">Room: <span id="sidebar-room-code" style="color:var(--accent);letter-spacing:0.1em">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section" style="flex:1">
+        <div class="sidebar-section-title">Activity</div>
+        <div class="activity-log" id="activity-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────
+const state = {
+  socket: null,
+  pc: null,
+  role: null,
+  roomId: null,
+  peerId: null,
+  localStream: null,
+  remoteStream: null,
+  muted: false,
+  camOff: false,
+  presenceMode: false,
+  callStartTime: null,
+  timerInterval: null,
+  cameras: [],
+  currentCameraIndex: 0,
+  segmentation: null,
+  presenceAnimFrame: null,
+  connected: false,
+};
+
+// ── DOM ────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const screens = { lobby: $('lobby'), waiting: $('waiting'), call: $('call') };
+
+function showScreen(name) {
+  Object.values(screens).forEach(s => s.classList.remove('active'));
+  screens[name].classList.add('active');
+}
+
+// ── SOCKET ────────────────────────────────────────────────
+function initSocket() {
+  state.socket = io({ transports: ['websocket', 'polling'] });
+  const s = state.socket;
+
+  s.on('room-created', ({ roomId, role }) => {
+    state.roomId = roomId; state.role = role;
+    $('display-room-code').textContent = roomId;
+    const link = `${location.origin}?room=${roomId}`;
+    $('share-link-input').value = link;
+    showScreen('waiting');
+    startLocalMedia();
+  });
+
+  s.on('room-joined', ({ roomId, role }) => {
+    state.roomId = roomId; state.role = role;
+    showCallScreen();
+    startLocalMedia().then(() => {
+      // receiver waits for offer
+    });
+  });
+
+  s.on('join-error', ({ message }) => {
+    showLobbyError(message);
+  });
+
+  s.on('peer-joined', ({ peerId }) => {
+    state.peerId = peerId;
+    log('Peer joined the room');
+    showCallScreen();
+    startLocalMedia().then(() => initPeerConnection(true));
+  });
+
+  s.on('offer', async ({ offer, from }) => {
+    state.peerId = from;
+    log('Received connection offer');
+    await initPeerConnection(false);
+    await state.pc.setRemoteDescription(new RTCSessionDescription(offer));
+    const answer = await state.pc.createAnswer();
+    await state.pc.setLocalDescription(answer);
+    s.emit('answer', { answer, to: from });
+    log('Sent connection answer');
+  });
+
+  s.on('answer', async ({ answer }) => {
+    await state.pc.setRemoteDescription(new RTCSessionDescription(answer));
+    log('Connection answer received');
+  });
+
+  s.on('ice-candidate', ({ candidate }) => {
+    if (state.pc && candidate) state.pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+  });
+
+  s.on('peer-disconnected', () => {
+    log('Peer disconnected');
+    updateConnectionStatus('disconnected');
+    updateStateChip('Peer left');
+    $('remote-video').srcObject = null;
+    $('remote-placeholder').style.display = 'flex';
+    stopTimer();
+  });
+}
+
+// ── LOCAL MEDIA ───────────────────────────────────────────
+async function startLocalMedia() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    state.cameras = devices.filter(d => d.kind === 'videoinput');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    state.localStream = stream;
+    $('local-video').srcObject = stream;
+    return stream;
+  } catch (e) {
+    log('Camera/mic access failed: ' + e.message);
+  }
+}
+
+async function switchCamera() {
+  if (state.cameras.length < 2) { log('No alternate camera'); return; }
+  state.currentCameraIndex = (state.currentCameraIndex + 1) % state.cameras.length;
+  const deviceId = state.cameras[state.currentCameraIndex].deviceId;
+  const newStream = await navigator.mediaDevices.getUserMedia({
+    video: { deviceId: { exact: deviceId } }, audio: true
+  });
+  const newTrack = newStream.getVideoTracks()[0];
+  state.localStream.getVideoTracks().forEach(t => { t.stop(); state.localStream.removeTrack(t); });
+  state.localStream.addTrack(newTrack);
+  $('local-video').srcObject = state.localStream;
+  if (state.pc) {
+    const sender = state.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+    if (sender) sender.replaceTrack(newTrack);
+  }
+}
+
+// ── PEER CONNECTION ───────────────────────────────────────
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+async function initPeerConnection(isInitiator) {
+  state.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const pc = state.pc;
+
+  // Add local tracks
+  if (state.localStream) {
+    state.localStream.getTracks().forEach(t => pc.addTrack(t, state.localStream));
+  }
+
+  pc.onicecandidate = ({ candidate }) => {
+    if (candidate && state.peerId) {
+      state.socket.emit('ice-candidate', { candidate, to: state.peerId });
+    }
+  };
+
+  pc.ontrack = ({ streams }) => {
+    state.remoteStream = streams[0];
+    $('remote-video').srcObject = streams[0];
+    $('remote-placeholder').style.display = 'none';
+    $('remote-video').style.display = 'block';
+    log('Remote video stream connected');
+    updateConnectionStatus('connected');
+    updateStateChip('In call');
+    startTimer();
+    $('call-timer').style.display = 'flex';
+    hideConnectingOverlay();
+  };
+
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    log('Connection: ' + s);
+    if (s === 'connected') {
+      updateConnectionStatus('connected');
+      updateStateChip('In call');
+    } else if (s === 'failed' || s === 'disconnected') {
+      updateConnectionStatus('disconnected');
+    }
+  };
+
+  if (isInitiator) {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    state.socket.emit('offer', { offer, to: state.peerId });
+    log('Sent offer to peer');
+  }
+}
+
+// ── CALL SCREEN ───────────────────────────────────────────
+function showCallScreen() {
+  showScreen('call');
+  const callEl = $('call');
+  if (state.role === 'caller') {
+    callEl.classList.remove('receiver-layout');
+    $('sidebar').style.display = 'flex';
+    $('presence-btn').classList.remove('hidden');
+    $('sidebar-room-code').textContent = state.roomId;
+    $('role-badge').textContent = 'Caller';
+    $('role-badge').className = 'badge badge-caller';
+    updateStateChip('Connecting…');
+  } else {
+    callEl.classList.add('receiver-layout');
+    $('sidebar').style.display = 'none';
+    $('presence-btn').classList.add('hidden');
+  }
+  $('conn-msg-text').textContent = state.role === 'caller'
+    ? 'Sending offer to peer…'
+    : 'Awaiting connection from caller…';
+}
+
+function hideConnectingOverlay() {
+  $('connecting-overlay').style.opacity = '0';
+  setTimeout(() => { $('connecting-overlay').style.display = 'none'; }, 400);
+}
+
+// ── TIMER ─────────────────────────────────────────────────
+function startTimer() {
+  state.callStartTime = Date.now();
+  state.timerInterval = setInterval(updateTimer, 1000);
+  updateTimer();
+}
+function stopTimer() {
+  clearInterval(state.timerInterval);
+}
+function updateTimer() {
+  const elapsed = Math.floor((Date.now() - state.callStartTime) / 1000);
+  const m = Math.floor(elapsed / 60);
+  const s = elapsed % 60;
+  $('timer-display').textContent = `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// ── CONNECTION STATUS (sidebar) ───────────────────────────
+function updateConnectionStatus(status) {
+  const dot = $('net-dot'); const label = $('net-label'); const sub = $('net-sub');
+  if (!dot) return;
+  if (status === 'connected') {
+    dot.className = 'status-dot green';
+    label.textContent = 'Connected';
+    sub.textContent = 'Peer-to-peer active';
+  } else if (status === 'disconnected') {
+    dot.className = 'status-dot red';
+    label.textContent = 'Disconnected';
+    sub.textContent = 'Peer left the call';
+  } else {
+    dot.className = 'status-dot amber';
+    label.textContent = 'Connecting…';
+    sub.textContent = 'Establishing peer connection';
+  }
+}
+
+function updateStateChip(text) {
+  const c = $('state-chip');
+  if (!c) return;
+  const icons = { 'Connecting…': '⏳', 'In call': '🟢', 'Peer left': '🔴', 'Waiting': '⏳' };
+  const icon = Object.entries(icons).find(([k]) => text.includes(k))?.[1] || '●';
+  c.textContent = icon + ' ' + text;
+}
+
+// ── ACTIVITY LOG ──────────────────────────────────────────
+function log(msg) {
+  const logEl = $('activity-log');
+  if (!logEl) return;
+  const now = new Date();
+  const time = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="log-time">${time}</span><span class="log-msg">${msg}</span>`;
+  logEl.appendChild(entry);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ── CONTROLS ──────────────────────────────────────────────
+$('mute-btn').addEventListener('click', () => {
+  state.muted = !state.muted;
+  if (state.localStream) {
+    state.localStream.getAudioTracks().forEach(t => t.enabled = !state.muted);
+  }
+  $('mute-btn').classList.toggle('active', state.muted);
+  $('mute-btn').textContent = state.muted ? '🔇' : '🎤';
+  log(state.muted ? 'Microphone muted' : 'Microphone unmuted');
+});
+
+$('cam-btn').addEventListener('click', () => {
+  state.camOff = !state.camOff;
+  if (state.localStream) {
+    state.localStream.getVideoTracks().forEach(t => t.enabled = !state.camOff);
+  }
+  $('cam-btn').classList.toggle('active', state.camOff);
+  $('cam-btn').textContent = state.camOff ? '🚫' : '📷';
+  log(state.camOff ? 'Camera off' : 'Camera on');
+});
+
+$('flip-btn').addEventListener('click', () => {
+  switchCamera();
+  log('Switching camera');
+});
+
+$('end-btn').addEventListener('click', endCall);
+
+function endCall() {
+  stopTimer();
+  if (state.presenceMode) exitPresenceMode();
+  if (state.pc) { state.pc.close(); state.pc = null; }
+  if (state.localStream) { state.localStream.getTracks().forEach(t => t.stop()); }
+  if (state.socket) state.socket.disconnect();
+  window.location.reload();
+}
+
+// ── PRESENCE MODE ─────────────────────────────────────────
+$('presence-btn').addEventListener('click', enterPresenceMode);
+$('exit-presence').addEventListener('click', exitPresenceMode);
+
+async function enterPresenceMode() {
+  if (state.presenceMode) return;
+  if (!state.localStream) { log('No local camera for presence mode'); return; }
+
+  state.presenceMode = true;
+  $('call-main').classList.add('presence-active');
+  log('Entering presence mode');
+
+  const canvas = $('presence-canvas');
+  const ctx = canvas.getContext('2d');
+
+  // Setup MediaPipe SelfieSegmentation
+  const seg = new SelfieSegmentation({
+    locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`
+  });
+  seg.setOptions({ modelSelection: 1 });
+  state.segmentation = seg;
+
+  const remoteVideo = $('remote-video');
+  const localVideo = document.createElement('video');
+  localVideo.srcObject = state.localStream;
+  localVideo.autoplay = true;
+  localVideo.muted = true;
+  localVideo.playsInline = true;
+  await localVideo.play().catch(() => {});
+
+  // Offscreen canvas for local frame
+  const offCanvas = document.createElement('canvas');
+  const offCtx = offCanvas.getContext('2d');
+
+  seg.onResults(results => {
+    if (!state.presenceMode) return;
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // 1. Draw remote video as background (full screen)
+    if (remoteVideo.readyState >= 2) {
+      ctx.drawImage(remoteVideo, 0, 0, W, H);
+    } else {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    }
+
+    // 2. Draw segmented local (person only) composited in
+    offCanvas.width = W; offCanvas.height = H;
+
+    // Draw mask
+    offCtx.clearRect(0, 0, W, H);
+    offCtx.drawImage(results.segmentationMask, 0, 0, W, H);
+
+    // Use mask as clip
+    offCtx.globalCompositeOperation = 'source-in';
+
+    // Mirror and scale local video to full canvas
+    offCtx.save();
+    offCtx.translate(W, 0); offCtx.scale(-1, 1);
+    offCtx.drawImage(localVideo, 0, 0, W, H);
+    offCtx.restore();
+
+    // Blend composited person onto remote background
+    ctx.drawImage(offCanvas, 0, 0);
+  });
+
+  async function processFrame() {
+    if (!state.presenceMode) return;
+    // Resize canvas to match display
+    canvas.width = canvas.offsetWidth || window.innerWidth;
+    canvas.height = canvas.offsetHeight || window.innerHeight;
+
+    if (localVideo.readyState >= 2) {
+      await seg.send({ image: localVideo }).catch(() => {});
+    }
+    state.presenceAnimFrame = requestAnimationFrame(processFrame);
+  }
+  processFrame();
+}
+
+function exitPresenceMode() {
+  state.presenceMode = false;
+  $('call-main').classList.remove('presence-active');
+  cancelAnimationFrame(state.presenceAnimFrame);
+  if (state.segmentation) { state.segmentation.close?.(); state.segmentation = null; }
+  log('Exited presence mode');
+}
+
+// ── LOBBY ACTIONS ─────────────────────────────────────────
+$('create-btn').addEventListener('click', () => {
+  if (!state.socket) initSocket();
+  state.socket.emit('create-room');
+});
+
+$('join-btn').addEventListener('click', joinRoom);
+$('room-code-input').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+
+function joinRoom() {
+  const code = $('room-code-input').value.trim().toUpperCase();
+  if (!code) { showLobbyError('Please enter a room code.'); return; }
+  if (!state.socket) initSocket();
+  state.socket.emit('join-room', { roomId: code });
+}
+
+$('copy-code-btn').addEventListener('click', () => {
+  navigator.clipboard.writeText($('display-room-code').textContent);
+  $('copy-code-btn').textContent = 'Copied!';
+  setTimeout(() => { $('copy-code-btn').textContent = 'Copy'; }, 2000);
+});
+
+$('copy-link-btn').addEventListener('click', () => {
+  navigator.clipboard.writeText($('share-link-input').value);
+  $('copy-link-btn').textContent = 'Copied!';
+  setTimeout(() => { $('copy-link-btn').textContent = 'Copy link'; }, 2000);
+});
+
+$('cancel-wait-btn').addEventListener('click', () => {
+  if (state.socket) state.socket.disconnect();
+  window.location.reload();
+});
+
+function showLobbyError(msg) {
+  const el = $('lobby-error');
+  el.textContent = msg; el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ── AUTO-JOIN FROM URL ────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(location.search);
+  const room = params.get('room');
+  if (room) {
+    $('room-code-input').value = room.toUpperCase();
+    initSocket();
+    state.socket.on('connect', () => {
+      state.socket.emit('join-room', { roomId: room.toUpperCase() });
+    });
+  }
+});
+</script>
+</body>
+</html>
